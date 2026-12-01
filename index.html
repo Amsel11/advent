@@ -141,8 +141,14 @@
   // Zeigt Fehler auf dem Ladebildschirm an, statt hängen zu bleiben
   (function () {
     var shown = false;
+    try {
+      var last = localStorage.getItem("advent-stage");
+      if (last && last !== "fertig") window.ADVENT_LITE = true;
+      localStorage.setItem("advent-stage", "start");
+    } catch (e) {}
     function show(msg) {
-      if (shown) return; shown = true;
+      if (shown) return; shown = true; window.ADVENT_ERR = true;
+      msg = msg + " | Schritt: " + (window.ADVENT_STAGE || "laden") + (window.ADVENT_LITE ? " (leicht)" : "");
       var el = document.getElementById("loading");
       if (!el || el.hidden) return;
       el.style.fontFamily = "Nunito, system-ui, sans-serif"; el.style.fontSize = "16px"; el.style.padding = "24px"; el.style.textAlign = "center";
@@ -197,15 +203,24 @@ const R = (a, b) => a + rnd() * (b - a);
 const pick = a => a[Math.floor(rnd() * a.length)];
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 
+// Ladefortschritt: zeigt den Schritt an und merkt ihn sich, falls das Handy abstürzt
+async function stage(n) {
+  try { localStorage.setItem("advent-stage", n); } catch {}
+  window.ADVENT_STAGE = n;
+  const el = document.getElementById("loading");
+  if (el && !el.hidden && !window.ADVENT_ERR) el.textContent = "Manhattan wird gebaut ... " + n;
+  await new Promise(r => requestAnimationFrame(() => setTimeout(r, 0)));
+}
+const LITE = !!window.ADVENT_LITE || (isLocal && !!params.get("lite"));
 // ===================== Renderer =====================
-const MOBILE = matchMedia("(pointer: coarse)").matches || Math.min(innerWidth, innerHeight) < 700;
+const MOBILE = LITE || matchMedia("(pointer: coarse)").matches || Math.min(innerWidth, innerHeight) < 700;
 const canvas = document.getElementById("city");
 let renderer;
 try { renderer = new THREE.WebGLRenderer({ canvas, antialias: true }); }
 catch (e) { renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: "low-power" }); }
-renderer.setPixelRatio(Math.min(devicePixelRatio, MOBILE ? 1.5 : 2));
+renderer.setPixelRatio(LITE ? 1 : Math.min(devicePixelRatio, MOBILE ? 1.5 : 2));
 renderer.setSize(innerWidth, innerHeight, false);
-renderer.shadowMap.enabled = true;
+renderer.shadowMap.enabled = !LITE;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.05;
@@ -279,6 +294,7 @@ function sign(parent, text, x, y, z, w, h, bg, fg) {
 }
 await Promise.race([Promise.all([document.fonts.load("900 60px Nunito"), document.fonts.load("800 60px Nunito")]), new Promise(r => setTimeout(r, 2500))]);
 
+await stage("Himmel");
 // ===================== Himmel & Licht =====================
 {
   const c = mkCanvas(2, 512), g = c.getContext("2d");
@@ -287,7 +303,7 @@ await Promise.race([Promise.all([document.fonts.load("900 60px Nunito"), documen
   g.fillStyle = gr; g.fillRect(0, 0, 2, 512);
   scene.background = tex(c);
 }
-scene.fog = new THREE.Fog(0xbf98c6, MOBILE ? 300 : 420, MOBILE ? 950 : 1650);
+scene.fog = new THREE.Fog(0xbf98c6, LITE ? 200 : MOBILE ? 300 : 420, LITE ? 560 : MOBILE ? 950 : 1650);
 scene.add(new THREE.HemisphereLight(0xc9d4ff, 0x6a5a86, 1.5));
 const sun = new THREE.DirectionalLight(0xffe2c4, 2.1);
 sun.position.set(-160, 260, 180);
@@ -310,6 +326,7 @@ scene.add(sun);
   moonCore.position.copy(moon.position); moonCore.lookAt(0, 0, 0); scene.add(moonCore);
 }
 
+await stage("Insel");
 // ===================== Insel & Wasser =====================
 const SIDEWALK = "#e6e9f2", SNOW = "#fbfcff";
 const snowMat = std(SNOW);
@@ -326,6 +343,7 @@ const snowMat = std(SNOW);
   island.receiveShadow = true; scene.add(island);
 }
 
+await stage("Straßen");
 // ===================== Straßennetz =====================
 const BX = [-63, -21, 21, 63], BZ = [-140, -84, -28, 28, 84, 140];
 const AVES = [-84, -42, 0, 42, 84], STREETS = [-168, -112, -56, 0, 56, 112, 168];
@@ -353,6 +371,7 @@ for (const z of STREETS) {
   else road(0, z, 180, "x");
 }
 
+await stage("Fassaden");
 // ===================== Fassaden =====================
 const PASTEL = ["#f4a7a3", "#a8d8c8", "#ffd98e", "#a9c6f0", "#f7c59f", "#c9b6e8", "#e8907a", "#9bc49b", "#f2b5d4", "#9fd3e6"];
 function facadeTex(base, kind) {
@@ -431,6 +450,7 @@ function chimney(x, y, z) {
   smokers.push(V(x, y + 3.6, z));
 }
 
+await stage("Häuser");
 // ===================== Gebäude =====================
 const roofMeshes = [];
 function building(x, z, w, d, h, color, { extras = true, kind = "std", rotY = 0 } = {}) {
@@ -452,6 +472,7 @@ function fillArea(x0, x1, z0, z1, hMin, hMax, nx = 2, nz = 3) {
   }
 }
 
+await stage("Türchen");
 // ===================== Türchen =====================
 const doors = new Map(), pickables = [];
 function shutterTex(day, color) {
@@ -496,6 +517,7 @@ function makeDoor(day, parent, x, y, z, w, h, color) {
 }
 const RED = "#d64545", GREEN = "#3f9d6a", BLUE = "#4f78c9", PINK = "#e46fa0", PURPLE = "#8a63c9", ORANGE = "#ec8a3a";
 
+await stage("Besondere Orte");
 // ===================== Besondere Orte =====================
 // Schaufenster
 function displayTex(kind) {
@@ -824,6 +846,7 @@ BX.forEach((x, ci) => BZ.forEach((z, ri) => {
   fillArea(x - HW, x + HW, z - HD, z + HD, near ? 22 : 14, near ? 44 : 34, 2, 3);
 }));
 
+await stage("Stadt ringsherum");
 // ===================== Endlose Stadt ringsherum =====================
 {
   const landMat = std("#dfe3ee");
@@ -831,7 +854,7 @@ BX.forEach((x, ci) => BZ.forEach((z, ri) => {
     const m = new THREE.Mesh(new THREE.BoxGeometry(x1 - x0, 6, z1 - z0), [std("#9c8a8a"), std("#9c8a8a"), landMat, landMat, std("#9c8a8a"), std("#9c8a8a")]);
     m.position.set((x0 + x1) / 2, -3, (z0 + z1) / 2); m.receiveShadow = true; scene.add(m);
   };
-  const FAR = MOBILE ? 950 : 1700;
+  const FAR = LITE ? 560 : MOBILE ? 950 : 1700;
   land(-FAR, -170, -FAR, FAR); land(170, FAR, -FAR, FAR);
   land(-106, 106, -FAR, -186); land(-170, 170, 300, FAR);
   const onLand = (x, z) => {
@@ -903,6 +926,7 @@ BX.forEach((x, ci) => BZ.forEach((z, ri) => {
   }
 }
 
+await stage("Bäume");
 // ===================== Bäume, Laternen (instanziert) =====================
 for (const z of STREETS) for (let x = -96; x <= 96; x += 13) {
   if (AVES.some(a => Math.abs(a - x) < 7)) continue;
@@ -953,6 +977,7 @@ const lights = new THREE.Points(
 );
 scene.add(lights);
 
+await stage("Menschen");
 // ===================== Menschen =====================
 const COATS = ["#d64545", "#4f78c9", "#3f9d6a", "#f2c46d", "#e46fa0", "#8a63c9", "#ec8a3a", "#2f4a7a"];
 const SKIN = ["#f5d0b5", "#e0ac8a", "#b9805a", "#8a5a3c", "#fbe0cf"];
@@ -991,6 +1016,7 @@ function ringPos(r, u, out) {
   out.set(cx - hw, 0, cz + hd - u); return Math.PI;
 }
 
+await stage("Taxis");
 // ===================== Taxis & Boote =====================
 const taxis = [];
 {
@@ -1024,17 +1050,19 @@ for (let i = 0; i < 3; i++) {
   scene.add(b); boats.push(b);
 }
 
+await stage("Schnee");
 // ===================== Rauch & Schnee =====================
 const puffs = [];
 const puffMat = new THREE.SpriteMaterial({ map: GLOW, color: 0xffffff, transparent: true, opacity: .5, depthWrite: false });
 for (const s of smokers) for (let k = 0; k < 3; k++) {
   const sp = new THREE.Sprite(puffMat.clone()); sp.userData = { base: s, t: k / 3 }; scene.add(sp); puffs.push(sp);
 }
-const SNOW_N = MOBILE ? 1500 : 3500, snowPos = new Float32Array(SNOW_N * 3), snowVel = new Float32Array(SNOW_N);
+const SNOW_N = LITE ? 600 : MOBILE ? 1500 : 3500, snowPos = new Float32Array(SNOW_N * 3), snowVel = new Float32Array(SNOW_N);
 for (let i = 0; i < SNOW_N; i++) { snowPos.set([R(-200, 200), R(0, 160), R(-220, 220)], i * 3); snowVel[i] = R(3, 7); }
 const snowGeo = new THREE.BufferGeometry(); snowGeo.setAttribute("position", new THREE.BufferAttribute(snowPos, 3));
 scene.add(new THREE.Points(snowGeo, new THREE.PointsMaterial({ color: 0xffffff, size: .9, map: GLOW, transparent: true, depthWrite: false })));
 
+await stage("Zahlen");
 // ===================== Zahlen-Blasen =====================
 scene.updateMatrixWorld(true);
 const bubbleTexCache = new Map();
@@ -1379,6 +1407,8 @@ if (isLocal && params.get("door")) { const d = doors.get(+params.get("door")); c
 // ===================== Animation =====================
 const clock = new THREE.Clock();
 const tmp = V();
+await stage("Zeichnen");
+setTimeout(() => { try { localStorage.setItem("advent-stage", "fertig"); } catch {} }, 4000);
 document.getElementById("loading").hidden = true;
 function frame() {
   const dt = Math.min(clock.getDelta(), .05), t = clock.elapsedTime;
