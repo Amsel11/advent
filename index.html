@@ -135,6 +135,30 @@
   </form>
 </div>
 
+<script>
+  // Zeigt Fehler auf dem Ladebildschirm an, statt hängen zu bleiben
+  (function () {
+    var shown = false;
+    function show(msg) {
+      if (shown) return; shown = true;
+      var el = document.getElementById("loading");
+      if (!el || el.hidden) return;
+      el.style.fontFamily = "Nunito, system-ui, sans-serif"; el.style.fontSize = "16px"; el.style.padding = "24px"; el.style.textAlign = "center";
+      el.textContent = "Hoppla, das hat nicht geklappt. Bitte schick Anne ein Foto von diesem Bildschirm: " + msg + " | " + navigator.userAgent;
+    }
+    window.addEventListener("error", function (e) { show((e.message || "Ladefehler") + " " + (e.filename || (e.target && e.target.src) || "") + ":" + (e.lineno || "")); }, true);
+    window.addEventListener("unhandledrejection", function (e) { show(String(e.reason && (e.reason.stack || e.reason.message) || e.reason)); });
+    if (!(HTMLScriptElement.supports && HTMLScriptElement.supports("importmap"))) setTimeout(function () { show("Dieser Browser ist zu alt (keine Import-Maps). Bitte iOS/Browser aktualisieren."); }, 50);
+    setTimeout(function () { show("Zeitüberschreitung beim Laden"); }, 30000);
+    if (!CanvasRenderingContext2D.prototype.roundRect) {
+      CanvasRenderingContext2D.prototype.roundRect = function (x, y, w, h, r) {
+        r = Math.min(typeof r === "number" ? r : (r && r[0]) || 0, w / 2, h / 2);
+        this.moveTo(x + r, y); this.arcTo(x + w, y, x + w, y + h, r); this.arcTo(x + w, y + h, x, y + h, r);
+        this.arcTo(x, y + h, x, y, r); this.arcTo(x, y, x + w, y, r); this.closePath();
+      };
+    }
+  })();
+</script>
 <script src="data.js"></script>
 <script type="importmap">
 { "imports": {
@@ -171,9 +195,10 @@ const pick = a => a[Math.floor(rnd() * a.length)];
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 
 // ===================== Renderer =====================
+const MOBILE = matchMedia("(pointer: coarse)").matches || Math.min(innerWidth, innerHeight) < 700;
 const canvas = document.getElementById("city");
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
-renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.setPixelRatio(Math.min(devicePixelRatio, MOBILE ? 1.5 : 2));
 renderer.setSize(innerWidth, innerHeight, false);
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -257,12 +282,12 @@ await Promise.race([Promise.all([document.fonts.load("900 60px Nunito"), documen
   g.fillStyle = gr; g.fillRect(0, 0, 2, 512);
   scene.background = tex(c);
 }
-scene.fog = new THREE.Fog(0xbf98c6, 420, 1650);
+scene.fog = new THREE.Fog(0xbf98c6, MOBILE ? 300 : 420, MOBILE ? 950 : 1650);
 scene.add(new THREE.HemisphereLight(0xc9d4ff, 0x6a5a86, 1.5));
 const sun = new THREE.DirectionalLight(0xffe2c4, 2.1);
 sun.position.set(-160, 260, 180);
 sun.castShadow = true;
-sun.shadow.mapSize.set(2048, 2048);
+sun.shadow.mapSize.set(MOBILE ? 1024 : 2048, MOBILE ? 1024 : 2048);
 Object.assign(sun.shadow.camera, { left: -240, right: 240, top: 240, bottom: -240, near: 10, far: 900 });
 sun.shadow.bias = -.0004; sun.shadow.normalBias = .6;
 scene.add(sun);
@@ -801,7 +826,7 @@ BX.forEach((x, ci) => BZ.forEach((z, ri) => {
     const m = new THREE.Mesh(new THREE.BoxGeometry(x1 - x0, 6, z1 - z0), [std("#9c8a8a"), std("#9c8a8a"), landMat, landMat, std("#9c8a8a"), std("#9c8a8a")]);
     m.position.set((x0 + x1) / 2, -3, (z0 + z1) / 2); m.receiveShadow = true; scene.add(m);
   };
-  const FAR = 1700;
+  const FAR = MOBILE ? 950 : 1700;
   land(-FAR, -170, -FAR, FAR); land(170, FAR, -FAR, FAR);
   land(-106, 106, -FAR, -186); land(-170, 170, 300, FAR);
   const onLand = (x, z) => {
@@ -817,7 +842,7 @@ BX.forEach((x, ci) => BZ.forEach((z, ri) => {
     const px = x + R(-4, 4), pz = z + R(-4, 4);
     if (!onLand(px, pz)) continue;
     const dist = Math.hypot(px, pz);
-    if (dist > 1650) continue;
+    if (dist > FAR - 50) continue;
     // ruhiger: viele kleine Häuser, Parks dazwischen, nur wenige Türme nahe am Fluss
     const park = Math.sin(px * .006) * Math.cos(pz * .005) > .55 || rnd() < .12;
     if (park) {
@@ -1000,7 +1025,7 @@ const puffMat = new THREE.SpriteMaterial({ map: GLOW, color: 0xffffff, transpare
 for (const s of smokers) for (let k = 0; k < 3; k++) {
   const sp = new THREE.Sprite(puffMat.clone()); sp.userData = { base: s, t: k / 3 }; scene.add(sp); puffs.push(sp);
 }
-const SNOW_N = 3500, snowPos = new Float32Array(SNOW_N * 3), snowVel = new Float32Array(SNOW_N);
+const SNOW_N = MOBILE ? 1500 : 3500, snowPos = new Float32Array(SNOW_N * 3), snowVel = new Float32Array(SNOW_N);
 for (let i = 0; i < SNOW_N; i++) { snowPos.set([R(-200, 200), R(0, 160), R(-220, 220)], i * 3); snowVel[i] = R(3, 7); }
 const snowGeo = new THREE.BufferGeometry(); snowGeo.setAttribute("position", new THREE.BufferAttribute(snowPos, 3));
 scene.add(new THREE.Points(snowGeo, new THREE.PointsMaterial({ color: 0xffffff, size: .9, map: GLOW, transparent: true, depthWrite: false })));
