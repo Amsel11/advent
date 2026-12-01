@@ -3,13 +3,13 @@
 //         node build.mjs mycode     (or pass it directly)
 import { readFileSync, writeFileSync, existsSync } from "node:fs";
 
-const code = (process.argv[2] || (existsSync(".secret-code") ? readFileSync(".secret-code", "utf8") : "")).trim().toLowerCase();
+const code = (process.argv[2] || process.env.ADVENT_CODE || (existsSync(".secret-code") ? readFileSync(".secret-code", "utf8") : "")).trim().toLowerCase();
 if (!code) { console.error("No secret code. Put it in .secret-code or run: node build.mjs <code>"); process.exit(1); }
 
 const raw = JSON.parse(readFileSync("videos.json", "utf8"));
 const idOf = v => {
   if (!v) return "";
-  const m = String(v).match(/(?:youtu\.be\/|v=|embed\/|shorts\/|live\/)([\w-]{11})/);
+  const m = String(v).match(/(?:youtu\.be\/|v=|embed\/|shorts\/|live\/|\/video\/)([\w-]{11})/);
   if (m) return m[1];
   if (/^[\w-]{11}$/.test(v)) return v;
   throw new Error(`Can't read YouTube link: ${v}`);
